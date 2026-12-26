@@ -52,7 +52,7 @@ python -m windisk --root C=CARTELLA --root D=ALTRA_CARTELLA   # dischi finti, an
 ```
 
 Lo script `.github/workflows/windows.yml` esegue i test su Windows, crea l'eseguibile e lo prova.
-Con un tag `v*` pubblica anche la release.
+Quando si pubblica una release, le allega l'eseguibile.
 
 ## Licenza
 
