@@ -1,4 +1,4 @@
-"""Albero delle CARTELLE con le dimensioni, e lettura parallela del disco.
+"""Albero delle CARTELLE con le dimensioni, e lettura del disco.
 
 I singoli file non sono nell'albero (su un PC sono spesso più di un milione):
 quando si apre una cartella i suoi file vengono letti dal disco in quel
@@ -76,10 +76,8 @@ class Walker:
     """Legge una o più cartelle con tutto il contenuto, senza seguire
     collegamenti e junction."""
 
-    def __init__(self, exclude: Iterable[str] = (), workers: int = 6,
-                 stop: Optional[threading.Event] = None):
+    def __init__(self, exclude: Iterable[str] = (), stop: Optional[threading.Event] = None):
         self.excluded = Excluder(exclude)
-        self.workers = max(1, min(int(workers), 32))
         self.stop = stop or threading.Event()
         self.files = self.dirs = self.bytes = 0
         self.links = self.cloud = 0
@@ -87,46 +85,23 @@ class Walker:
         self.errors: list[dict] = []
         self.error_count = 0
         self.big: dict[str, tuple[int, int]] = {}
-        self._cv = threading.Condition()
-        self._todo: list[tuple[Dir, str]] = []
-        self._busy = 0
 
     def run(self, paths: list[str]) -> dict[str, Dir]:
-        out = {}
-        for p in paths:
-            out[p] = Dir(winfs.base(p))
-            self._todo.append((out[p], p))
-        threads = [threading.Thread(target=self._work, daemon=True) for _ in range(self.workers)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-        if self.stop.is_set():
-            raise winfs.Cancelled()
+        # Un solo thread: in Python più thread che leggono cartelle si contendono
+        # l'interprete a ogni file e insieme vanno molto più piano di uno.
+        out = {p: Dir(winfs.base(p)) for p in paths}
+        todo = [(n, p) for p, n in out.items()]
+        while todo:
+            if self.stop.is_set():
+                raise winfs.Cancelled()
+            node, path = todo.pop()
+            try:
+                todo += self._read(node, path)
+            except Exception as e:  # noqa: BLE001 — una cartella strana non ferma la lettura
+                node.err = str(e)
         for n in out.values():
             recompute(n)
         return out
-
-    def _work(self) -> None:
-        while True:
-            with self._cv:
-                while not self._todo and self._busy and not self.stop.is_set():
-                    self._cv.wait(0.2)
-                if self.stop.is_set() or not self._todo:
-                    self._cv.notify_all()
-                    return
-                node, path = self._todo.pop()
-                self._busy += 1
-            new: list[tuple[Dir, str]] = []
-            try:
-                new = self._read(node, path)
-            except Exception as e:  # noqa: BLE001 — una cartella strana non ferma la lettura
-                node.err = str(e)
-            finally:
-                with self._cv:
-                    self._busy -= 1
-                    self._todo.extend(new)
-                    self._cv.notify_all()
 
     def _read(self, node: Dir, path: str) -> list[tuple[Dir, str]]:
         self.current = path
@@ -134,10 +109,9 @@ class Walker:
             entries = winfs.list_dir(path)
         except OSError as e:
             node.err = winfs.explain(e)
-            with self._cv:
-                self.error_count += 1
-                if len(self.errors) < 500:
-                    self.errors.append({"path": path, "error": node.err})
+            self.error_count += 1
+            if len(self.errors) < 500:
+                self.errors.append({"path": path, "error": node.err})
             return []
         new, links, cloud, big = [], 0, 0, {}
         for e in entries:
@@ -158,13 +132,12 @@ class Walker:
                 cloud += e.cloud
                 if e.size >= BIG_FILE:
                     big[join(path, e.name)] = (e.size, e.mtime)
-        with self._cv:
-            self.dirs += 1
-            self.files += node.own_files
-            self.bytes += node.own_size
-            self.links += links
-            self.cloud += cloud
-            self.big.update(big)
+        self.dirs += 1
+        self.files += node.own_files
+        self.bytes += node.own_size
+        self.links += links
+        self.cloud += cloud
+        self.big.update(big)
         return new
 
 
@@ -311,10 +284,10 @@ class Tree:
 class Scanner:
     """Lettura completa dei dischi scelti, in un thread separato."""
 
-    def __init__(self, drives: list[str], exclude: list[str], workers: int, on_finish):
+    def __init__(self, drives: list[str], exclude: list[str], on_finish):
         self.drives = drives
         self.stop = threading.Event()
-        self.walker = Walker(exclude, workers, self.stop)
+        self.walker = Walker(exclude, self.stop)
         self.on_finish = on_finish
         self.state = "running"        # running | done | failed | cancelled
         self.phase = ""

@@ -917,12 +917,11 @@ $("settingsBtn").onclick = () => {
     <label class="fld check"><input type="checkbox" id="setRecycle" ${s.recycle ? "checked" : ""}>
       Quando elimino, manda nel Cestino (si può cambiare ogni volta)</label>
     <label class="fld">Cartelle da non leggere, una per riga (* = qualsiasi nome)</label><textarea id="setExclude" placeholder="D:\\Backup">${esc((s.exclude || []).join("\n"))}</textarea>
-    <label class="fld">Cartelle lette in parallelo (1–32; su un disco meccanico prova 2)</label><input id="setWorkers" type="number" min="1" max="32" value="${s.workers}">
     <p class="muted">Windows, il registro del profilo e le altre cartelle di sistema restano sempre protetti.</p>`, [
     { label: "Annulla" },
     { label: "Salva", cls: "primary", onClick: async () => {
       try {
-        st.state = await POST("/api/settings", { workers: +$("setWorkers").value || 6, recycle: $("setRecycle").checked, exclude: $("setExclude").value.split("\n") });
+        st.state = await POST("/api/settings", { recycle: $("setRecycle").checked, exclude: $("setExclude").value.split("\n") });
         toast("Salvato: le cartelle da non leggere valgono dalla prossima lettura");
       } catch (e) { toast(e.message, true); return true; }
     } },

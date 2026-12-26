@@ -50,7 +50,7 @@ class Session:
             ready = {d.letter for d in winfs.drives()}
             self._touched = set()
             self.scanner = Scanner([d for d in self.cfg["drives"] or [] if d in ready],
-                                   self.cfg["exclude"], self.cfg["workers"], self._scan_finished)
+                                   self.cfg["exclude"], self._scan_finished)
             self.scanner.start()
             return True
 
@@ -119,7 +119,7 @@ class Session:
         elif force == path:
             new = [path]
         for p in dict.fromkeys(new):
-            w = Walker(self.cfg["exclude"], self.cfg["workers"])
+            w = Walker(self.cfg["exclude"])
             self.apply_put(p, w.run([p])[p], w.big)
         with self.lock:
             self.seq += 1

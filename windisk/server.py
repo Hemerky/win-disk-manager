@@ -56,7 +56,7 @@ class App:
         s = self.session
         return {"app": APP_NAME, "version": __version__, "pc": winfs.pc_name(), "os": winfs.os_name(),
                 "session": s.status() if s else None,
-                "settings": {k: self.cfg[k] for k in ("exclude", "recycle", "workers")}}
+                "settings": {k: self.cfg[k] for k in ("exclude", "recycle")}}
 
 
 def make_handler(app: App, port_ref: dict):
@@ -178,8 +178,6 @@ def make_handler(app: App, port_ref: dict):
                     app.cfg["exclude"] = [str(x).strip() for x in b["exclude"] if str(x).strip()]
                 if "recycle" in b:
                     app.cfg["recycle"] = bool(b["recycle"])
-                if "workers" in b:
-                    app.cfg["workers"] = max(1, min(int(b["workers"]), 32))
                 app.cfg.save()
                 return self._json(app.state())
             if path == "/api/open":

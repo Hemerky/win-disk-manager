@@ -13,7 +13,6 @@ DEFAULTS: dict[str, Any] = {
     "drives": None,        # ["C:", "D:"]; None = primo avvio, da scegliere
     "exclude": [],         # cartelle da non leggere (anche con * come jolly)
     "recycle": True,       # "Elimina" manda nel Cestino, se il disco ce l'ha
-    "workers": 6,          # cartelle lette in parallelo
 }
 
 
