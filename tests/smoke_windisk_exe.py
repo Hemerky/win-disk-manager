@@ -22,6 +22,23 @@ def call(path, body=None):
         return f.read().decode()
 
 
+def wait(label):
+    """Aspetta la fine della lettura e stampa quanto dura ogni fase."""
+    t0, phase, last = time.time(), None, 0
+    while True:
+        s = json.loads(call("/api/state"))
+        sc = s["session"]["scan"]
+        now = time.time() - t0
+        if sc["state"] != "running" or sc["phase"] != phase or now - last > 30:
+            print(f"{label}: {now:.0f} s, {sc['state']} {sc['phase']}, {sc['dirs']} cartelle, "
+                  f"{sc['files']} file", flush=True)
+            phase, last = sc["phase"], now
+        if sc["state"] != "running":
+            return s
+        assert now < 900, sc
+        time.sleep(1)
+
+
 try:
     for _ in range(60):
         try:
@@ -31,16 +48,12 @@ try:
             time.sleep(0.5)
     token = re.search(r'name="token" content="([^"]+)"', page).group(1)
     print(call("/api/drives"))
-    t0 = time.time()
     call("/api/choose", {"drives": ["C:"]})
-    while True:
-        s = json.loads(call("/api/state"))
-        sc = s["session"]["scan"]
-        if sc["state"] != "running":
-            break
-        assert time.time() - t0 < 600, sc
-        time.sleep(2)
-    print(s["os"], sc, s["session"]["storages"], f"{time.time() - t0:.0f} s")
+    s = wait("prima lettura")
+    call("/api/scan", {"action": "start"})
+    s = wait("seconda lettura")         # con i dati già nella memoria di Windows
+    sc = s["session"]["scan"]
+    print(s["os"], sc, s["session"]["storages"])
     assert sc["state"] == "done" and sc["files"] > 10000
     st = s["session"]["storages"][0]
     assert 0.5 < st["size"] / (st["total"] - st["free"]) < 1.5, "somma lontana dallo spazio occupato"
