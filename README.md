@@ -9,9 +9,9 @@
 
 ## Avvio
 
-**Eseguibile (non serve Python):** su GitHub apri **Actions → Win Disk Manager**, scegli l'ultima
-esecuzione riuscita e scarica **WinDiskManager** da *Artifacts*. L'eseguibile non è firmato: al
-primo avvio SmartScreen può avvisarti (*Ulteriori informazioni → Esegui comunque*).
+**Eseguibile (non serve Python):** scarica `WinDiskManager.exe` dalla pagina
+[Releases](https://github.com/Hemerky/win-disk-manager/releases/latest) e fai doppio clic. Non è
+firmato: al primo avvio SmartScreen può avvisarti (*Ulteriori informazioni → Esegui comunque*).
 
 **Da sorgente:** installa [Python](https://www.python.org/downloads/) 3.10 o più recente e fai doppio
 clic su `avvia.bat`.
@@ -52,6 +52,7 @@ python -m windisk --root C=CARTELLA --root D=ALTRA_CARTELLA   # dischi finti, an
 ```
 
 Lo script `.github/workflows/windows.yml` esegue i test su Windows, crea l'eseguibile e lo prova.
+Con un tag `v*` pubblica anche la release.
 
 ## Licenza
 
