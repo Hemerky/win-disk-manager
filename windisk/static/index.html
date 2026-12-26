@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<meta name="color-scheme" content="light dark">
+<title>Win Disk Manager</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+<!-- Barra laterale: PC, sezioni, dischi, stato dei dati -->
+<aside id="side" class="side hidden">
+  <div class="side-head">
+    <div class="appname">Win Disk Manager <span class="ver">__VERSION__</span></div>
+    <div class="console">
+      <span class="dot" id="connDot"></span>
+      <div class="console-txt">
+        <div id="connName" class="console-name"></div>
+        <div id="connAddr" class="console-addr"></div>
+      </div>
+      <button class="linkbtn" id="changeConnBtn">Cambia</button>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <button data-tab="overview" class="active">Panoramica</button>
+    <button data-tab="explore">File</button>
+    <button data-tab="programs">Programmi <span id="programsCount" class="count"></span></button>
+    <button data-tab="residues">Pulizia <span id="resCount" class="count"></span></button>
+  </nav>
+
+  <div class="side-sec">
+    <div class="side-label">Dischi</div>
+    <div id="sideDisks" class="side-disks"></div>
+  </div>
+
+  <div class="side-foot">
+    <div id="scanBox" class="scanbox hidden">
+      <div class="indet"><div></div></div>
+      <div id="scanText" class="scantext"></div>
+      <button id="cancelScanBtn" class="linkbtn">Annulla</button>
+    </div>
+    <div id="dataStatus" class="datastatus"></div>
+    <div class="foot-row">
+      <button id="rescanBtn" class="btn" title="Rilegge tutti i dischi scelti (F5)">Riscansiona</button>
+      <button id="settingsBtn" class="btn icon" title="Impostazioni" aria-label="Impostazioni"></button>
+      <button id="helpBtn" class="btn icon" title="Guida" aria-label="Guida"></button>
+    </div>
+  </div>
+</aside>
+
+<!-- Scelta dei dischi -->
+<section id="welcome" class="welcome hidden">
+  <div class="connect">
+    <h1>Scegli i dischi</h1>
+    <p class="lead">L'app legge i dischi scelti per mostrarti quanto pesa ogni cartella.
+      La lettura non modifica nulla.</p>
+    <form id="driveForm" class="connform">
+      <div id="driveList" class="profiles"></div>
+      <div class="connect-act">
+        <button type="submit" class="btn primary">Leggi</button>
+        <button type="button" id="backToSess" class="btn hidden">Annulla</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- App -->
+<section id="appMain" class="main hidden">
+  <div id="banner" class="banner hidden"></div>
+
+  <!-- Panoramica -->
+  <div id="tab-overview" class="tab">
+    <header class="page-head"><h1>Panoramica</h1></header>
+    <div id="overview" class="page"></div>
+  </div>
+
+  <!-- File -->
+  <div id="tab-explore" class="tab hidden">
+    <div class="toolbar">
+      <button id="backBtn" class="btn icon" title="Indietro (Alt+←)" aria-label="Indietro"></button>
+      <button id="upBtn" class="btn icon" title="Cartella superiore (Backspace)" aria-label="Cartella superiore"></button>
+      <div id="crumbs" class="crumbs"></div>
+      <div class="spacer"></div>
+      <div class="search"><span class="search-ico"></span><input id="filter" placeholder="Filtra" spellcheck="false"></div>
+      <button id="refreshDirBtn" class="btn icon" title="Rileggi questa cartella dal disco" aria-label="Rileggi cartella"></button>
+      <div class="seg" role="group" aria-label="Vista">
+        <button id="viewList" class="active">Lista</button>
+        <button id="viewMap">Mappa</button>
+      </div>
+    </div>
+    <div class="selbar" id="actionsBar">
+      <span id="selInfo"></span>
+      <span id="selActions" class="selactions hidden">
+        <button id="renameBtn" class="btn sm">Rinomina</button>
+        <button id="moveBtn" class="btn sm">Sposta…</button>
+        <button id="deleteBtn" class="btn sm danger">Elimina…</button>
+        <button id="clearSelBtn" class="linkbtn">Deseleziona</button>
+      </span>
+    </div>
+    <div id="main" class="filepane">
+      <div id="listView">
+        <table class="files">
+          <colgroup><col class="c-chk"><col><col class="c-size"><col class="c-bar"><col class="c-type"><col class="c-date"></colgroup>
+          <thead>
+            <tr>
+              <th><input type="checkbox" id="chkAll" title="Seleziona tutto" aria-label="Seleziona tutto"></th>
+              <th data-sort="name">Nome</th>
+              <th data-sort="size" class="r">Dimensione</th>
+              <th data-sort="size">Quota</th>
+              <th data-sort="type">Tipo</th>
+              <th data-sort="mtime">Modificato</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div id="emptyMsg" class="empty hidden"></div>
+      </div>
+      <div id="mapView" class="hidden"><div id="treemap"></div></div>
+    </div>
+  </div>
+
+  <!-- Programmi -->
+  <div id="tab-programs" class="tab hidden">
+    <header class="page-head"><h1>Programmi</h1><span id="programsSum" class="muted"></span></header>
+    <div id="programs" class="page"></div>
+  </div>
+
+  <!-- Pulizia -->
+  <div id="tab-residues" class="tab hidden">
+    <header class="page-head"><h1>Pulizia</h1><span id="resSum" class="muted"></span></header>
+    <div id="residues" class="page"></div>
+  </div>
+</section>
+
+<div id="ctxMenu" class="ctxmenu hidden" role="menu"></div>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-box">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <div class="modal-actions" id="modalActions"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>

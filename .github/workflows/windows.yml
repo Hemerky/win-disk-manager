@@ -1,0 +1,28 @@
+name: Win Disk Manager
+on:
+  push:
+    paths: ["windisk/**", "tests/*windisk*", ".github/workflows/windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  exe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install pytest pyinstaller
+      - run: python -m pytest tests/test_windisk.py -v
+      - name: Crea l'eseguibile
+        run: >
+          pyinstaller --noconfirm --onefile --windowed --name WinDiskManager
+          --paths . --add-data "windisk/static;windisk/static" windisk/__main__.py
+      - name: Prova l'eseguibile su un disco vero
+        run: python tests/smoke_windisk_exe.py dist/WinDiskManager.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinDiskManager
+          path: dist/WinDiskManager.exe
