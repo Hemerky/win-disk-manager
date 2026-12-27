@@ -503,6 +503,7 @@ function tagsFor(c) {
   if (c.err) b += `<span class="tag danger" title="${esc(c.err)}">non leggibile</span>`;
   if (c.excluded) b += `<span class="tag" title="Esclusa nelle Impostazioni">non letta</span>`;
   else if (c.unread) b += `<span class="tag" title="Creata dopo l'ultima lettura: usa Rileggi per vederne il peso">nuova</span>`;
+  if (c.declared) b += `<span class="tag" title="Il file dichiara ${fmtSize(c.declared)}, ma sul disco occupa solo ${fmtSize(c.size)}">dichiara ${fmtSize(c.declared)}</span>`;
   if (c.cloud) b += `<span class="tag" title="Su questo PC non occupa spazio">solo su OneDrive</span>`;
   if (c.protection === "blocked" && parentOf(c.path) !== "/") b += `<span class="tag lock" title="Di sistema: protetto">${icon("lock")}</span>`;
   return b;

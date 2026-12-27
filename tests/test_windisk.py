@@ -166,6 +166,33 @@ def test_exclude(disks):
     assert root.kids["Mario"].kids["Documents"].excluded
 
 
+def test_sparse_files(disks, other_disk, monkeypatch):
+    """Un disco virtuale pesa quanto occupa; per copie e doppioni conta quanto dichiara."""
+    c, _ = disks
+    monkeypatch.setattr(winfs, "allocated", lambda p, size: MB if p.endswith(".img") else size)
+    for name in ("a", "b"):
+        with open(put(c, f"VM/{name}.img", b""), "wb") as f:
+            f.truncate(60 * MB)
+    cfg = Config()
+    cfg["drives"] = ["C:", "D:"]
+    s = Session(cfg)
+    s.scanner.join(30)
+    assert s.tree.get("/C:/VM").size == 2 * MB
+    kids = s.listing("/C:/VM")["children"]
+    assert [(k["size"], k["declared"]) for k in kids] == [(MB, 60 * MB)] * 2
+    assert {f["size"] for f in s.big_files() if f["path"].startswith("/C:/VM/")} == {MB}
+    dup = [r for r in s.residues if r["kind"] == "duplicate"]
+    assert len(dup) == 1 and dup[0]["size"] == MB               # si libera solo lo spazio vero
+    plan = s.ops.prepare("delete", ["/C:/VM"])
+    assert plan["total_size"] == 2 * MB and not plan["changed"]
+    usage = type("U", (), {"free": 100 * MB, "total": 200 * MB})
+    monkeypatch.setattr("windisk.ops.shutil.disk_usage", lambda p: usage)
+    assert s.ops.prepare("move", ["/C:/VM"], dest="/D:")["blocked"]       # servono 120 MB
+    usage.free = 130 * MB
+    assert run(s, "move", ["/C:/VM"], dest="/D:").results[0]["ok"]
+    assert s.tree.get("/D:/VM").size == 2 * MB
+
+
 # ------------------------------------------------------------ programmi e pulizia
 
 def test_programs(ses):
@@ -412,6 +439,18 @@ class TestWindows:
             winfs.copy_file(p + "/a.txt", p + "/b.txt", threading.Event(), seen.append)
         w = Walker()
         assert w.run([base])[base].size == 200000 and not w.error_count
+
+    def test_sparse_size(self, tmp_path):
+        f = put(tmp_path, "disco.img", b"")
+        subprocess.run(["fsutil", "sparse", "setflag", str(f)], check=True, capture_output=True)
+        with open(f, "r+b") as h:
+            h.truncate(8 << 30)
+        full = put(tmp_path, "pieno.bin", b"x" * 100000)
+        e = winfs.stat(winfs.virtual(str(f)))
+        assert e.size == 8 << 30 and e.disk < MB
+        assert winfs.allocated(str(full), 100000) == 100000
+        listed = {k.name: k.disk for k in winfs.list_dir(winfs.virtual(str(tmp_path)))}
+        assert listed["disco.img"] < MB and listed["pieno.bin"] == 100000
 
     def test_file_in_use(self, tmp_path):
         import ctypes

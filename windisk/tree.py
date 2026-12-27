@@ -16,10 +16,9 @@ import time
 from typing import Iterable, Optional
 
 from . import winfs
-from .winfs import join, normpath
+from .winfs import BIG_FILE, join, normpath
 
-CACHE_VERSION = 1
-BIG_FILE = 50 * 1024 * 1024
+CACHE_VERSION = 2         # 2: spazio occupato davvero, non dimensione dichiarata
 
 
 class Dir:
@@ -80,11 +79,12 @@ class Walker:
         self.excluded = Excluder(exclude)
         self.stop = stop or threading.Event()
         self.files = self.dirs = self.bytes = 0
+        self.declared = 0         # byte da leggere per copiare tutto
         self.links = self.cloud = 0
         self.current = ""
         self.errors: list[dict] = []
         self.error_count = 0
-        self.big: dict[str, tuple[int, int]] = {}
+        self.big: dict[str, tuple[int, int, int]] = {}
 
     def run(self, paths: list[str]) -> dict[str, Dir]:
         # Un solo thread: in Python più thread che leggono cartelle si contendono
@@ -127,11 +127,12 @@ class Walker:
                     new.append((child, cp))
             else:
                 node.own_files += 1
-                node.own_size += e.size
+                node.own_size += e.disk
+                self.declared += e.size
                 node.own_newest = max(node.own_newest, e.mtime)
                 cloud += e.cloud
                 if e.size >= BIG_FILE:
-                    big[join(path, e.name)] = (e.size, e.mtime)
+                    big[join(path, e.name)] = (e.disk, e.mtime, e.size)
         self.dirs += 1
         self.files += node.own_files
         self.bytes += node.own_size
@@ -144,7 +145,8 @@ class Walker:
 class Tree:
     def __init__(self) -> None:
         self.root = Dir("/")
-        self.big: dict[str, tuple[int, int]] = {}
+        # percorso → (spazio occupato, data, dimensione dichiarata)
+        self.big: dict[str, tuple[int, int, int]] = {}
         self.scanned_at: Optional[float] = None
         self.meta: dict = {}
 
@@ -181,7 +183,7 @@ class Tree:
         for n in reversed(self.chain(path)):
             n.total_up()
 
-    def _drop_big(self, path: str) -> dict[str, tuple[int, int]]:
+    def _drop_big(self, path: str) -> dict[str, tuple[int, int, int]]:
         gone = {p: v for p, v in self.big.items() if p == path or p.startswith(path + "/")}
         for p in gone:
             del self.big[p]
@@ -219,13 +221,14 @@ class Tree:
         if node is None:
             return []
         files = [e for e in entries if not e.is_dir and not e.is_link]
-        node.own_size = sum(e.size for e in files)
+        node.own_size = sum(e.disk for e in files)
         node.own_files = len(files)
         node.own_newest = max([e.mtime for e in files], default=0)
         node.err = None
         for p in [p for p in self.big if winfs.parent(p) == path]:
             del self.big[p]
-        self.big.update({join(path, e.name): (e.size, e.mtime) for e in files if e.size >= BIG_FILE})
+        self.big.update({join(path, e.name): (e.disk, e.mtime, e.size)
+                         for e in files if e.size >= BIG_FILE})
         names = {e.name for e in entries if e.is_dir}
         for n in [n for n in node.kids if n not in names]:
             self._drop_big(join(path, n))
@@ -273,7 +276,7 @@ class Tree:
                     nodes[r[0]].kids[n.name] = n
                 nodes.append(n)
             t.root = nodes[0]
-            t.big = {p: (v[0], v[1]) for p, v in o["big"].items()}
+            t.big = {p: (v[0], v[1], v[2]) for p, v in o["big"].items()}
             t.scanned_at, t.meta = o["scanned_at"], o["meta"]
         except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
             return None

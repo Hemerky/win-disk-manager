@@ -70,7 +70,7 @@ def find(tree: Tree, pl: Places, rules: Rules) -> list[dict]:
             entries = winfs.list_dir(path)
         except OSError:
             continue
-        size = sum(e.size for e in entries if not e.is_dir and is_old(e.mtime, now))
+        size = sum(e.disk for e in entries if not e.is_dir and is_old(e.mtime, now))
         size += sum(k.size for k in node.kids.values() if is_old(max(k.newest, k.mtime), now))
         if size >= MIN_SIZE:
             out.append(_item(path, size, "temp", title,
@@ -93,13 +93,13 @@ def find(tree: Tree, pl: Places, rules: Rules) -> list[dict]:
             files = []
         for e in files:
             low = e.name.lower()
-            if e.size < MIN_SIZE:
+            if e.disk < MIN_SIZE:
                 continue
             if low.endswith(PARTIAL_EXT) and is_old(e.mtime, now):
-                out.append(_item(join(pl.downloads, e.name), e.size, "partial", "Download interrotto",
+                out.append(_item(join(pl.downloads, e.name), e.disk, "partial", "Download interrotto",
                                  "Download non completato, fermo da più di un giorno.", is_dir=False))
             elif low.endswith(INSTALLER_EXT) and e.mtime < now - INSTALLER_AGE:
-                out.append(_item(join(pl.downloads, e.name), e.size, "installer", "Vecchio installer",
+                out.append(_item(join(pl.downloads, e.name), e.disk, "installer", "Vecchio installer",
                                  "È in Download da più di 30 giorni. Se il programma è già installato "
                                  "non serve più.", is_dir=False))
 
@@ -148,7 +148,7 @@ def _sample(path: str, size: int, mtime: int) -> str:
 
 def duplicates(tree: Tree, rules: Rules) -> list[dict]:
     by_size: dict[int, list[str]] = {}
-    for p, (size, _) in tree.big.items():
+    for p, (_, _, size) in tree.big.items():
         if rules.check(p)["level"] == "ok":       # mai fra programmi e file di sistema
             by_size.setdefault(size, []).append(p)
     out = []
@@ -171,8 +171,8 @@ def duplicates(tree: Tree, rules: Rules) -> list[dict]:
                 continue
         for g in groups.values():
             g.sort(key=lambda x: (x[0].mtime, len(x[1]), x[1]))    # si tiene il più vecchio
-            for _e, p in g[1:]:
-                out.append(_item(p, size, "duplicate", "Possibile doppione",
+            for e, p in g[1:]:
+                out.append(_item(p, e.disk, "duplicate", "Possibile doppione",
                                  "Stessa dimensione e stesso contenuto all'inizio, a metà e alla fine "
                                  "(il file non è stato confrontato per intero). Prima di eliminarlo "
                                  "controlla che una delle due copie non sia un tuo backup.",

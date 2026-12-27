@@ -154,7 +154,8 @@ class OpsManager:
                 it["changed"] = changed_any = True
                 self.s.resync(parent(p))
                 continue
-            it.update(is_dir=live.is_dir, is_link=live.is_link, size=live.size, files=1, dirs=0,
+            it.update(is_dir=live.is_dir, is_link=live.is_link, size=live.disk, copy_size=live.size,
+                      files=1, dirs=0,
                       sig=_sig(live))
             node = self.s.tree.get(p) if self.s.tree and live.is_dir else None
             if live.is_dir:
@@ -162,7 +163,8 @@ class OpsManager:
                 if pr["level"] != "blocked" and (action == "delete" or cross):
                     w = Walker()
                     sub = w.run([p])[p]
-                    it.update(size=sub.size, files=sub.nfiles, dirs=sub.ndirs, links=w.links)
+                    it.update(size=sub.size, copy_size=w.declared, files=sub.nfiles,
+                              dirs=sub.ndirs, links=w.links)
                     if sub.err:
                         problems.append(f"{show(p)}: {sub.err}")
                         blocked = True
@@ -217,7 +219,8 @@ class OpsManager:
                 blocked = True
         if cross and not blocked:
             free = shutil.disk_usage(winfs.real(dest)).free
-            if total > free:
+            # la copia di un file sparse occupa tutta la dimensione dichiarata
+            if sum(i["copy_size"] for i in existing) > free:
                 problems.append(f"Su {winfs.drive_of(dest)} non c'è abbastanza spazio.")
                 blocked = True
             else:
@@ -282,7 +285,7 @@ class OpsManager:
                 n = Walker().run([join(it["path"], e.name)])[join(it["path"], e.name)]
                 size, files, dirs = size + n.size, files + n.nfiles, dirs + n.ndirs + 1
             else:
-                size, files = size + e.size, files + 1
+                size, files = size + e.disk, files + 1
         it.update(size=size, files=files, dirs=dirs, changed=False)
 
     # ------------------------------------------------------------ execute
@@ -450,7 +453,7 @@ class OpsManager:
         job.note = ("Copio i dati sull'altro disco, controllo la copia e solo dopo elimino "
                     "l'originale. Se interrompi, l'originale resta intatto.")
         job.unit = "byte"
-        job.total, job.done = max(it["size"] or 0, 1), 0
+        job.total, job.done = max(it["copy_size"], 1), 0
         tmp = f"{dst}.{uuid.uuid4().hex[:8]}.parziale"
         copied: list[tuple[str, list]] = []
         try:

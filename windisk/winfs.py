@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import functools
 import os
 import re
 import shutil
@@ -25,13 +26,17 @@ from typing import Callable, Optional
 NT = os.name == "nt"
 ROOTS: dict[str, str] = {}
 
+ATTR_SPARSE = 0x200
 ATTR_REPARSE = 0x400
+ATTR_COMPRESSED = 0x800
 ATTR_OFFLINE = 0x1000
 ATTR_RECALL_OPEN = 0x40000
 ATTR_RECALL_DATA = 0x400000
 TAG_SURROGATE = 0x20000000      # link simbolici, junction, dischi montati in una cartella
 
 DRIVE_REMOVABLE, DRIVE_FIXED = 2, 3
+
+BIG_FILE = 50 * 1024 * 1024
 
 
 # ------------------------------------------------------------ percorsi
@@ -131,13 +136,37 @@ def canonical(p: str) -> Optional[str]:
 class Entry:
     name: str
     is_dir: bool
-    size: int = 0
+    size: int = 0             # dimensione dichiarata (quella che si legge o si copia)
     mtime: int = 0
     is_link: bool = False
     cloud: bool = False       # solo su OneDrive: sul disco non occupa spazio
+    disk: int = 0             # spazio occupato davvero (file sparse o compressi: meno di size)
 
 
-def _entry(name: str, st: os.stat_result) -> Entry:
+@functools.lru_cache(maxsize=None)
+def _compressed_size():
+    k = ctypes.WinDLL("kernel32", use_last_error=True)            # type: ignore[attr-defined]
+    fn = k.GetCompressedFileSizeW
+    fn.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_uint32)]
+    fn.restype = ctypes.c_uint32
+    return fn
+
+
+def allocated(path: str, size: int) -> int:
+    """Spazio occupato da un file di ``size`` byte (percorso vero). I dischi
+    virtuali possono dichiarare 512 GB e occuparne pochi. Se Windows non
+    risponde (file di sistema in uso) vale la dimensione dichiarata."""
+    if not NT:
+        return size
+    high = ctypes.c_uint32(0)
+    ctypes.set_last_error(0)
+    low = _compressed_size()(path, ctypes.byref(high))
+    if low == 0xFFFFFFFF and ctypes.get_last_error():
+        return size
+    return min(size, (high.value << 32) | low)
+
+
+def _entry(name: str, st: os.stat_result, path: str) -> Entry:
     attrs = getattr(st, "st_file_attributes", 0)
     tag = getattr(st, "st_reparse_tag", 0)
     link = statmod.S_ISLNK(st.st_mode) or bool(attrs & ATTR_REPARSE and tag & TAG_SURROGATE)
@@ -145,7 +174,12 @@ def _entry(name: str, st: os.stat_result) -> Entry:
     cloud = not is_dir and not link and bool(
         attrs & (ATTR_OFFLINE | ATTR_RECALL_OPEN | ATTR_RECALL_DATA))
     size = 0 if is_dir or link or cloud else st.st_size
-    return Entry(name, is_dir, size, int(st.st_mtime), link, cloud)
+    # La domanda in più a Windows si fa solo dove può cambiare qualcosa: file
+    # sparse o compressi, e file grandi (alcune compressioni non sono segnalate).
+    disk = size
+    if size and (attrs & (ATTR_SPARSE | ATTR_COMPRESSED) or size >= BIG_FILE):
+        disk = allocated(path, size)
+    return Entry(name, is_dir, size, int(st.st_mtime), link, cloud, disk)
 
 
 def list_dir(p: str) -> list[Entry]:
@@ -153,7 +187,7 @@ def list_dir(p: str) -> list[Entry]:
     with os.scandir(real(p)) as it:
         for de in it:
             try:
-                out.append(_entry(de.name, de.stat(follow_symlinks=False)))
+                out.append(_entry(de.name, de.stat(follow_symlinks=False), de.path))
             except OSError:
                 continue        # sparito mentre si leggeva
     return out
@@ -162,7 +196,7 @@ def list_dir(p: str) -> list[Entry]:
 def stat(p: str) -> Optional[Entry]:
     """Stato reale di un elemento, o None se non esiste."""
     try:
-        return _entry(base(p), os.lstat(real(p)))
+        return _entry(base(p), os.lstat(real(p)), real(p))
     except (FileNotFoundError, NotADirectoryError):
         return None
 

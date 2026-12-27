@@ -183,7 +183,7 @@ class Session:
         with self.lock:
             top = sorted(t.big.items(), key=lambda kv: -kv[1][0])
         out = []
-        for p, (size, mtime) in top:
+        for p, (size, mtime, _) in top:
             if self.rules.check(p)["level"] != "blocked":
                 out.append({"path": p, "name": winfs.base(p), "size": size, "mtime": mtime})
                 if len(out) == n:
@@ -246,7 +246,7 @@ class Session:
                 cp = join(path, e.name)
                 n = node.kids.get(e.name) if node and e.is_dir else None
                 r = res.get(cp)
-                csize = n.size if n else e.size
+                csize = n.size if n else e.disk
                 size += csize
                 files += (n.nfiles if n else 0) if e.is_dir else (0 if e.is_link else 1)
                 kids.append({
@@ -254,6 +254,7 @@ class Session:
                     "size": csize, "files": n.nfiles if n else None, "mtime": e.mtime or None,
                     "err": n.err if n else None, "excluded": bool(n and n.excluded),
                     "unread": e.is_dir and n is None, "cloud": e.cloud,
+                    "declared": e.size if e.size - e.disk >= winfs.BIG_FILE else None,
                     "label": labels.get(cp) or self.rules.installs.get(cp.casefold()),
                     "residue": {"kind": r["kind"], "title": r["title"]} if r else None,
                     "contains_residues": inside.get(e.name, 0),
