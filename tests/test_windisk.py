@@ -444,7 +444,8 @@ class TestWindows:
         f = put(tmp_path, "disco.img", b"")
         subprocess.run(["fsutil", "sparse", "setflag", str(f)], check=True, capture_output=True)
         with open(f, "r+b") as h:
-            h.truncate(8 << 30)
+            h.seek((8 << 30) - 1)       # truncate su Windows scriverebbe tutti gli zeri
+            h.write(b"\0")
         full = put(tmp_path, "pieno.bin", b"x" * 100000)
         e = winfs.stat(winfs.virtual(str(f)))
         assert e.size == 8 << 30 and e.disk < MB

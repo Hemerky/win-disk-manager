@@ -1,6 +1,6 @@
 # Changelog
 
-## Da pubblicare
+## 1.0.1
 
 - Il peso di file e cartelle è lo spazio occupato davvero: i dischi virtuali (es. Google Play
   Games, 512 GB dichiarati) e i file compressi non gonfiano più i totali.
